@@ -7,7 +7,7 @@
 # Connect to the Microsoft Graph
 $AppThumbprint = "F79286DB88C21491110109A0222348FACF694CBD"
 $AppId = "d58578ac-7cb4-4b5a-a296-f19218a03f11"
-$TenantId = "b662313f-14fc-43a2-9a7a-d2e27f4f3478"
+$TenantId = "a662313f-14fc-43a2-9a7a-d2e27f4f3478"
 
 # The app needs the following application permissions:
 # User.Read.All: Read user account details
@@ -31,10 +31,8 @@ $UM10 = "notify@mstechcommunity.microsoft.com"
 $UM11 = "notifications@owler.com"
 
 # Set the start and end dates for the search - starting five years ago and ending 30 days ago
-[datetime]$StartDate = (Get-Date).AddDays(-1825)
-[string]$StartDate = Get-Date $StartDate -Format "yyyy-MM-ddTHH:mm:ssZ"
-[datetime]$EndDate = (Get-Date).AddDays(-30)
-[string]$EndDate = Get-Date $EndDate -Format "yyyy-MM-ddTHH:mm:ssZ"
+[string]$StartDate = (Get-Date).AddDays(-1825).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+[string]$EndDate = (Get-Date).AddDays(-30).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
 # Define the service plan IDs for Exchange Online (Plan 1) and Exchange Online (Plan 2)
 $ExoServicePlan1 = "9aaf7827-d63c-4b61-89c3-182f06f82e5c"
@@ -42,7 +40,7 @@ $ExoServicePlan2 = "efb87545-963c-4e0d-99df-69c6916d9eb0"
 
 # Find users assigned a license that includes the Exchange Online (Plan 1) or Exchange Online (Plan 2) service plans.
 # The check also looks for users with the Exchange Online service plan enabled.
-Write-Host "Finding mailboxes..." -ForegroundColor Cyan
+Write-Host "Finding accounts with Exchange Online mailboxes..." -ForegroundColor Cyan
 [array]$Users = Get-MgUser -Filter "assignedPlans/any(c:c/servicePlanId eq $ExoServicePlan1 and capabilityStatus eq 'Enabled') `
   or assignedPlans/any(c:c/servicePlanId eq $ExoServicePlan2 and capabilityStatus eq 'Enabled')" `
     -ConsistencyLevel eventual -CountVariable Test -All -PageSize 999 -Sort ('displayname') `
@@ -71,31 +69,28 @@ ForEach ($User in $Users) {
     If ($Messages) {
         # If messages are found, delete them!
         ForEach ($Message in $Messages) {
+            $FailedMessage = $false
             Try {
-                Remove-MgUserMessage -UserId $User.Id -MessageId $Message.Id -ErrorAction Continue
+                Remove-MgUserMessage -UserId $User.Id -MessageId $Message.Id -ErrorAction Stop
                 $i++
-                $ReportLine = [PSCustomObject][Ordered]@{ 
-                    Timestamp   = (Get-Date -format s)   
-                    Action      = 'Message Deleted'
-                    Mailbox     = $User.DisplayName
-                    SMTPAddress = $User.UserPrincipalName
-                    Subject     = $Message.Subject
-                    SenderEmail = $Message.Sender.EmailAddress.Address
-                    SenderName  = $Message.Sender.EmailAddress.Name
-                    Sent        = $Message.SentDateTime
-                }
             } Catch {
                 Write-Host ("Failed to remove message {0} from mailbox {1} with error {2}" -f $Message.Id, $User.DisplayName, $_.Exception.Message) -ForegroundColor Red
-                $ReportLine = [PSCustomObject][Ordered]@{  
-                    Timestamp   = (Get-Date -format s)  
-                    Action      = 'Message Deletion Failed'
-                    Mailbox     = $User.DisplayName
-                    SMTPAddress = $User.UserPrincipalName
-                    Subject     = $Message.Subject
-                    SenderEmail = $Message.Sender.EmailAddress.Address
-                    SenderName  = $Message.Sender.EmailAddress.Name
-                    Sent        = $Message.SentDateTime
-                }
+                $FailedMessage = $true
+            }
+            If ($FailedMessage) {
+                $MessageStatus = "Message deletion failed"
+            } Else {
+                $MessageStatus = "Message deleted"
+            }
+            $ReportLine = [PSCustomObject][Ordered]@{  
+                Timestamp   = (Get-Date -format s)  
+                Action      = $MessageStatus
+                Mailbox     = $User.DisplayName
+                SMTPAddress = $User.UserPrincipalName
+                Subject     = $Message.Subject
+                SenderEmail = $Message.Sender.EmailAddress.Address
+                SenderName  = $Message.Sender.EmailAddress.Name
+                Sent        = $Message.SentDateTime
             }
             $Report.Add($ReportLine)
         }
@@ -163,8 +158,8 @@ If (Get-Module ImportExcel -ListAvailable) {
 }
 
 
-# An example script used to illustrate a concept. More information about the topic can be found in the Office 365 for IT Pros eBook https://gum.co/O365IT/
-# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Office 365 for IT Pros repository 
+# An example script used to illustrate a concept. More information about the topic can be found in the Microsoft 365 for IT Pros eBook https://gum.co/O365IT/
+# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Microsoft 365 for IT Pros repository 
 # https://office365itpros.com/office-365-github-repository/ for information about the scripts we write.
 
 # Do not use our scripts in production until you are satisfied that the code meets the needs of your organization. Never run any code downloaded from the Internet without
