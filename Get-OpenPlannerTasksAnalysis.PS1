@@ -3,7 +3,10 @@
 
 # V1.0 22-June-2026
 # GitHub Link: https://github.com/12Knocksinna/Office365itpros/blob/master/Get-OpenPlannerTasksAnalysis.PS1
+# Article: https://office365itpros.com/2026/08/11/open-tasks-report/
 
+# The signed-in account must have access to the SharePoint site and list. The script uses Microsoft Graph PowerShell SDK to connect and retrieve data.
+# Alternatively, use app-only authentication to access the SharePoint site and list with application permissions.
 Connect-MgGraph -Scopes "Sites.Read.All", "Sites.ReadWrite.All"
 # Define URL for the SharePoint site and construct the SiteId - This site is obviously different for your tenant
 $Uri = "https://office365itpros.sharepoint.com/sites/O365ExchPro"
@@ -113,8 +116,8 @@ $OutputColumns = @("DisplayName") + ($Weeks | Select-Object -ExpandProperty Colu
 # Display Data
 $TaskWeeklySummary | Select-Object $OutputColumns | Sort-Object UserPrincipalName | Format-Table -AutoSize -Wrap
 
-# An example script used to illustrate a concept. More information about the topic can be found in the Office 365 for IT Pros eBook https://gum.co/O365IT/
-# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Office 365 for IT Pros repository 
+# An example script used to illustrate a concept. More information about the topic can be found in the Microsoft 365 for IT Pros eBook https://gum.co/O365IT/
+# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Microsoft 365 for IT Pros repository 
 # https://office365itpros.com/office-365-github-repository/ for information about the scripts we write.
 
 # Do not use our scripts in production until you are satisfied that the code meets the needs of your organization. Never run any code downloaded from 

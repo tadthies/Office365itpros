@@ -1,5 +1,5 @@
 # Find-InactiveEmailUsers.PS1
-# Find inactive email users based on the message trace information, which means we can only go back ten days...
+# Find inactive email users based on the message trace information, which means we can only go back 90 days in 10-day chunks
 
 # GitHub link: https://github.com/12Knocksinna/Office365itpros/blob/master/Find-InactiveEmailUsers.PS1
 
@@ -91,7 +91,7 @@ ForEach ($DateRange in $DateRanges) {
 # Make sure that the messages are sorted in descending order by received date, so that we can easily find the last message sent by a user.
 $Messages = $Messages | Sort-Object {$_.Received -as [datetime]} -Descending
 
-# Create an array of unique sender addresses from the message trace data, which will be used to check against the distribution lists in the tenant
+# Create an array of unique sender addresses from the message trace data, which will be used to check against the mailboxes in the tenant
 [array]$MessageTable = ($Messages | Sort-Object SenderAddress -Unique)
 
 Write-Host "Looking for mailboxes..."
@@ -142,7 +142,7 @@ If (Get-Module ImportExcel -ListAvailable) {
     Import-Module ImportExcel -ErrorAction SilentlyContinue
     $OutputXLSXFile = ((New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path) + "\InactiveMailUsers.xlsx"
     Remove-Item -Path $OutputXLSXFile -ErrorAction SilentlyContinue
-    $Report | Export-Excel -Path $OutputXLSXFile -WorksheetName "Inactive Mail Users Report" -Title ("Inactive Mail Users Report{0}" -f (Get-Date -format 'dd-MMM-yyyy')) -TitleBold -TableName "InactiveMailUsers" 
+    $Report | Export-Excel -Path $OutputXLSXFile -WorksheetName "Inactive Mail Users Report" -Title ("Inactive Mail Users Report {0}" -f (Get-Date -format 'dd-MMM-yyyy')) -TitleBold -TableName "InactiveMailUsers" 
 } Else {
     $OutputCSVFile = ((New-Object -ComObject Shell.Application).Namespace('shell:Downloads').Self.Path) + "\InactiveMailUsers.csv"
     Remove-Item -Path $OutputCSVFile -ErrorAction SilentlyContinue
@@ -155,8 +155,8 @@ If ($ExcelGenerated) {
   Write-Host ("A CSV report is available in {0}" -f $OutputCSVFile)
 }
 
-# An example script used to illustrate a concept. More information about the topic can be found in the Office 365 for IT Pros eBook https://gum.co/O365IT/
-# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Office 365 for IT Pros repository # https://office365itpros.com/office-365-github-repository/ for information about the scripts we write.
+# An example script used to illustrate a concept. More information about the topic can be found in the Microsoft 365 for IT Pros eBook https://gum.co/O365IT/
+# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Microsoft 365 for IT Pros repository # https://office365itpros.com/office-365-github-repository/ for information about the scripts we write.
 
 # The Automating Microsoft 365 with PowerShell eBook is available from https://o365itpros.gumroad.com/l/M365PS in EPUB and PDF format 
 # or in paperback at https://amzn.to/3L4IBmU

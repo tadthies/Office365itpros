@@ -26,7 +26,7 @@ If ($Host.Version.Major -lt 7) {
 # Define the set of modules installed and updated from the PowerShell Gallery that we want to maintain - edit this set of modules to include the modules 
 # you want to process.
 [int]$InstalledModules = 0; [int]$UpdatedModules = 0; [int]$RemovedModules = 0
-$O365Modules = @("Az.Accounts", "Az.Automation", "AIPService", "Az.Keyvault", "MicrosoftTeams", "Microsoft.Graph", "Microsoft.Graph.Beta", "ExchangeOnlineManagement", "Microsoft.Online.Sharepoint.PowerShell", "ORCA",  "Pnp.PowerShell", "MSCommerce", "Microsoft365DSC", "MSAL.PS", "WhiteboardAdmin", "ImportExcel", "Maester", "Microsoft.Entra", "Microsoft.Entra.Beta", "MSIdentityTools")
+$O365Modules = @("Az.Accounts", "Az.Automation", "AIPService", "Az.Keyvault", "MicrosoftTeams", "Microsoft.Graph", "Microsoft.Graph.Beta", "ExchangeOnlineManagement", "Microsoft.Online.Sharepoint.PowerShell", "ORCA",  "Pnp.PowerShell", "Microsoft365DSC", "MSAL.PS", "WhiteboardAdmin", "ImportExcel", "Maester", "Microsoft.Entra", "Microsoft.Entra.Beta", "MSIdentityTools")
 $O365Modules = $O365Modules 
 Write-Host ("Starting up and preparing to process these modules: {0}" -f ($O365Modules -join ", ")) -foregroundcolor Yellow
 [int]$UpdatedModules = 0; [int]$RemovedModules = 0; [int]$InstalledModules = 0
@@ -65,17 +65,28 @@ ForEach ($Module in $O365Modules) {
       [datetime]$PCModuleDate = $PCModule.PublishedDate
 
       If ($PCModuleDate -eq $CurrentModuleDate) { 
-         Write-Host ("Latest version of {0} is installed on this PC - no need to update" -f $Module) 
+        Write-Host ("Latest version of {0} is installed on this PC - no need to update" -f $Module) 
       } Else {
-         Write-Host ("Updating {0} module to version {1}" -f $Module, $CurrentVersion) -foregroundcolor Yellow
-         Remove-Module $Module -ErrorAction SilentlyContinue 
-         If ($Module -eq "Maester") { # see https://maester.dev/blog/the-end-of-code-signing/ for Maester issue, so skip the publisher check
-           Uninstall-Module $Module
-           Update-Module $Module -Force -Confirm:$False -Scope AllUsers -AllowPreRelease 
-         } Else {
-           Update-Module $Module -Force -Confirm:$False -Scope AllUsers
-         }
-         $UpdatedModules++
+        Write-Host ("Updating {0} module to version {1}" -f $Module, $CurrentVersion) -foregroundcolor Yellow
+        Remove-Module $Module -ErrorAction SilentlyContinue 
+        Switch ($Module) {
+          "Maester" { # see https://maester.dev/blog/the-end-of-code-signing/ for Maester issue, so skip the publisher check
+            Uninstall-Module $Module
+            Update-Module $Module -Force -Confirm:$False -Scope AllUsers -AllowPreRelease 
+          }
+          "Pnp.PowerShell" {
+            Uninstall-Module $Module
+            Install-Module $Module -Force -Confirm:$False -Scope AllUsers -SkipPublisherCheck
+          }
+          "MSIdentityTools" {
+            Uninstall-Module $Module
+            Install-Module $Module -Force -Confirm:$False -Scope AllUsers -SkipPublisherCheck
+          }
+          default {
+            Update-Module $Module -Force -Confirm:$False -Scope AllUsers
+          }
+        }
+        $UpdatedModules++
       } # End if 
     }
 } # End ForEach Module
@@ -115,8 +126,8 @@ ForEach ($Module in $ModulesToProcess) {
 
 Write-Host ("Installed modules: {0} Updated modules: {1}  Removed old versions of modules: {2}" -f $InstalledModules, $UpdatedModules, $RemovedModules)
 
-# An example script used to illustrate a concept. More information about the topic can be found in the Office 365 for IT Pros eBook https://gum.co/O365IT/
-# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Office 365 for IT Pros repository 
+# An example script used to illustrate a concept. More information about the topic can be found in the Microsoft 365 for IT Pros eBook https://gum.co/O365IT/
+# and/or a relevant article on https://office365itpros.com or https://www.practical365.com. See our post about the Microsoft 365 for IT Pros repository 
 # https://office365itpros.com/office-365-github-repository/ for information about the scripts we write.
 
 # Do not use our scripts in production until you are satisfied that the code meets the need of your organization. Never run any code downloaded from the Internet without

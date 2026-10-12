@@ -2074,89 +2074,108 @@ ForEach ($DateRange in $DateRanges) {
 }
 
 
-# Batch removal of messages
 
-$Report = [System.Collections.Generic.List[Object]]::new()
 
-ForEach ($User in $Users) {
-    Write-Host ("Processing mailbox {0}" -f $User.DisplayName) -ForegroundColor Yellow
-
-    [array]$Messages = Get-MgUserMailFolderMessage -UserId $User.Id -MailFolderId 'Inbox' `
-    -Filter "(ReceivedDateTime ge $StartDate and ReceivedDateTime le $EndDate) `
-        and (sender/emailAddress/address eq '$UM0' or sender/emailAddress/address eq '$UM1' or sender/emailAddress/address eq '$UM2' `
-        or sender/emailAddress/address eq '$UM3' or sender/emailAddress/address eq '$UM4' or sender/emailAddress/address eq '$UM5' `
-        or sender/emailAddress/address eq '$UM6' or sender/emailAddress/address eq '$UM7' or sender/emailAddress/address eq '$UM8' `
-        or sender/emailAddress/address eq '$UM9' or sender/emailAddress/address eq '$UM10' or sender/emailAddress/address eq '$UM11')" `
-        -Property Id, Subject, Sender, SentDateTime -All -PageSize 999
-
-    If ($Messages) {
-        Write-Host ("Found {0} messages to delete for mailbox {1}" -f $Messages.Count, $User.DisplayName) -ForegroundColor Green
-    } Else {
-        Write-Host ("No messages found to delete for mailbox {0}" -f $User.DisplayName) -ForegroundColor Cyan
-        Continue
+# Define batch size (maxiumum 20)
+$BatchSize = 20
+# Define output list (concurrent bag to store user details)
+$MessageDetails = [System.Collections.Concurrent.ConcurrentBag[System.Object]]::new()
+$Batches = For($i = 0; $i -lt $Messages.count; $i += $BatchSize) {
+    $End = $i + $BatchSize - 1
+    If ($end -ge $Messages.count) { 
+        $end = $Messages.count 
     }
-    $BatchSize = 20
-    $Batches = [Math]::Ceiling($Messages.Count/$BatchSize)
-
-    For ($i = 0; $i -lt $Batches; $i++) {
-
-        $Start = $i * $BatchSize
-        $End = [Math]::Min($Start + $BatchSize - 1, $Messages.Count - 1)
-        $CurrentBatch = $Messages[$Start..$End] | Select-Object Id, Subject, Sender, SentDateTime
-
-        # Build the batch request body - each entry needs a unique "id", the target method/url, and the body of the DELETE operation
-        $BatchRequests = [System.Collections.Generic.List[object]]::new()
-        $Counter = 0
-
-        ForEach ($Message in $CurrentBatch) {
-            $Counter++
-            $URI = "/users/{0}/Messages/{1}" -f $User.Id, $Message.Id
-            $BatchRequest = [PSCustomObject][Ordered]@{
+    # Create requests from the next batch of mailboxes
+    $Requests = $Messages[$i..($end)] 
+    # For each message in the batch, create a request to get user details
+    $RequestData = [System.Collections.Generic.List[Object]]::new()
+    ForEach ($Request in $Requests) {
+        $Counter++
+        $URI = "/users/{0}/Messages/{1}" -f $User.Id, $Message.Id
+        $BatchRequest = [PSCustomObject][Ordered]@{
                 id      = "$counter"
                 method  = "DELETE"
                 url     = $Uri
                 headers = @{ "Content-Type" = "application/json" }
             }
-            $BatchRequests.Add($BatchRequest)
-        }
+        $RequestData.Add($BatchRequest)
+    }
 
-        $BatchBody = @{ Requests = $batchRequests }
-
-        Try {
-            $Response = Invoke-MgGraphRequest -Method POST -Uri "https://graph.microsoft.com/v1.0/`$batch" -Body ($batchBody | ConvertTo-Json -Depth 10) -ErrorAction Stop
-            # Check each individual response inside the batch for errors
-            ForEach ($Result in $Response.responses) {
-                $FailedStatus = $false
-                If ($Result.status -ge 400) {
-                    $FailedMessage = $currentBatch[[int]$result.id - 1]
-                    $FailedStatus = $true
-                    Write-Warning "Failed to delete $($FailedMessage.Subject): Status $($Result.status) - $($Result.body.error.message)"
-                }
-                If ($FailedStatus) {
-                    $MessageStatus = "Message deletion failed"
-                } Else {
-                    $MessageStatus = "Message deleted"
-                }
-                $ReportLine = [PSCustomObject][Ordered]@{  
-                    Timestamp   = (Get-Date -format s)  
-                    Action      = $MessageStatus
-                    Mailbox     = $User.DisplayName
-                    SMTPAddress = $User.UserPrincipalName
-                    Subject     = $Message.Subject
-                    SenderEmail = $Message.Sender.EmailAddress.Address
-                    SenderName  = $Message.Sender.EmailAddress.Name
-                    Sent        = $Message.SentDateTime
-                }
-                $Report.Add($ReportLine)  
-            }
-            Write-Host "Batch $($i + 1) of $batches completed"
-        } Catch {
-            Write-Error "Batch $($i + 1) failed entirely: $_"
-        }
-
-        # Small pause to avoid hammering the throttling limits between batches
-        Start-Sleep -Milliseconds 200
+    # Create a batch request
+    @{
+        'Method'      = 'Post'
+        'Uri'         = 'https://graph.microsoft.com/v1.0/$batch'
+        'ContentType' = 'application/json'
+        'Body'        = @{
+            'requests' = @($RequestData)
+        } | ConvertTo-Json -depth 10
     }
 }
 
-Write-Host ("Message removal complete. {0} messages removed from {1} unique mailboxes" -f ($Report | Where-Object { $_.Action -eq 'Message Deleted' }).Count, ($Report | Select-Object -ExpandProperty Mailbox | Sort-Object -Unique).Count)
+
+$Batches | ForEach-Object -Parallel {
+    $Responses = $using:MessageDetails
+    $RequestSubmission = Invoke-MgGraphRequest @PSItem
+     # Invoke-MgGraphRequest deserializes request to a hashtable
+    $RequestSubmission.Responses | ForEach-Object { $Responses.Add([PSCustomObject]$PSItem.Body) }
+}
+If ($MessageDetails.Count -ne $Messages.Count) { 
+        throw [System.Exception]::new() 
+}
+Write-Host ("Total of {0} messages processed" -f $MessageDetails.count)
+
+   $Url = "https://graph.microsoft.com/v1.0/users/$UserID/onlineMeetings/$($Meetingid)/transcripts/$($Transcriptid)/content"    
+    $TranscriptFileName = "TranscriptVND-$($Transcript.callId)-$((($Transcript.createdDateTime -as [datetime]).ToString("yyyy-MM-dd_HH-mm-ss"))).txt"
+    Invoke-MgGraphRequest -Method GET -Uri $Url -Headers $GraphHeaders -OutputFilePath "c:\temp\$TranscriptFileName"
+
+
+$SubscriptionId = "35429342-a1a5-4427-9e2d-551840f2ad25" # Add your Azure subscription ID here
+$ResourceGroupName = "ExoAutomation" # Add the resource group used by the Azure Automation account
+$AutomationAccountName = "M365Automation" # Add your Azure Automation account name here
+$RuntimeEnvironment = [System.Uri]::EscapeDataString("PS74-Graph") # Specify the runtime environment (e.g., PowerShell7, PowerShell5.1)
+$TenantId = 'a662313f-14fc-43a2-9a7a-d2e27f4f3478' # Change this value to your tenant identifier
+# Define version of the SDK to use
+$Version = '2.40.0'
+
+Write-Output "Connecting to Azure"
+Connect-AzAccount -Subscription $SubscriptionId -Tenant $TenantId -WarningAction SilentlyContinue
+
+# Azure Automation updates for specific version of the Microsoft Graph PowerShell SDK modules
+[array]$RuntimeModules = "Microsoft.Graph.Authentication", "Microsoft.Graph.Groups", "Microsoft.Graph.Users",`
+     "Microsoft.Graph.Planner", "Microsoft.Graph.Users.Actions", "Microsoft.Graph.Security", "Microsoft.Graph.Teams", "Microsoft.Graph.Sites", `
+     "Microsoft.Graph.Reports", "Microsoft.Graph.Mail", "Microsoft.Graph.Applications", "Microsoft.Graph.Calendar", "Microsoft.Graph.Files"
+
+ForEach ($Module in $Modules) {
+    Write-Output ("Checking for {0} of module {1}" -f $Version, $Module)
+    $NupkgURI = "https://www.powershellgallery.com/api/v2/package/$Module/$Version"
+    # Is the package available in the PowerShell Gallery with the required version?
+
+    $EncodedModule = [System.Uri]::EscapeDataString($Module)
+    Try {
+        $Package = Find-PSResource -Name $Module -Version $Version -Repository PSGallery -ErrorAction Stop
+    } Catch {
+        Write-Error ("Module {0} version {1} not found in PowerShell Gallery" -f $Module, $Version)
+        Continue
+    }
+    # Create the request body
+    $RequestBody = @{
+        properties = @{
+          contentLink = @{
+            uri = $NupkgURI
+          }
+        }
+    } | ConvertTo-Json -Depth 3
+    $Path = ("/subscriptions/{0}/resourceGroups/{1}/providers/Microsoft.Automation/automationAccounts/{2}/runtimeEnvironments/{3}/packages/{4}/?api-version=2023-05-15-preview" -f $SubscriptionId, $ResourceGroupName, $AutomationAccountName, $RuntimeEnvironment, $EncodedModule)
+  
+    $Result = Invoke-AzRestMethod -Method Put -Path $Path -Payload $RequestBody
+    # check if everything was OK 
+    If ($Result.StatusCode -notin 200, 201, 202) {
+        Write-Error "Import request for $Module failed with HTTP status $($Result.StatusCode)."
+        $ErrorOutput = $Result.content | ConvertFrom-Json
+        $ErrorOutput.Message
+    } Else {
+        Write-Output "Submitted import of $Module version $Version."
+    }
+}
+
+
