@@ -5,6 +5,7 @@
 # GitHub link: https://github.com/12Knocksinna/Office365itpros/blob/master/Update-AzureAutomationModules.PS1
 # V1.0 25-Jul-2025
 # V1.1 6-Oct-2026   Add error checking
+# V1.2 15-Oct-2026  Add support for specifying repository for module download
 
 # Define the identifier of the Azure subscription to use 
 $SubscriptionId = "35429342-a1a5-4427-9e2d-551840f2ad25" 
@@ -31,9 +32,12 @@ Write-Output ""
 Write-Output "Preparing to check PowerShell modules installed in the target runtime environment..."
 Write-Output ""
 
+# Preferred repository is either PSGallery (PowerShell Gallery) or MicrosoftArtifactRegistry (Microsoft Artifact Registry). If you have a different repository, change the value of $RepositoryName below.
+$RepositoryName = "PSGallery"
+
 ForEach ($Module in $Modules) {
-    Write-Output "Checking for updates to module: $Module"
-    $CurrentModule = Find-PsResource -Name $Module
+    Write-Output ("Checking for updates to module: {0}" -f $Module)
+    $CurrentModule = Find-PsResource -Name $Module -Repository $RepositoryName
     $Version = $CurrentModule.Version.toString()
     $NupkgURI = "https://www.powershellgallery.com/api/v2/package/$Module/$Version"
 
@@ -57,9 +61,8 @@ ForEach ($Module in $Modules) {
         $ErrorOutput = $Result.content | ConvertFrom-Json
         $ErrorOutput.Message
     } Else {
-        Write-Output "Submitted import of $Module version $Version."
-    }
-    
+        Write-Output ("Submitted import of $Module version {0}" -f $Version)
+    }    
 }
 
 # Check installation
